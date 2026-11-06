@@ -122,31 +122,33 @@ function importTransactionsCsv(text) {
 function renderTransfer(view) {
   view.innerHTML = `
     <div class="page">
-      <div class="page-head"><h1 class="page-title">Import / Export</h1></div>
+      <div class="page-head"><h1 class="page-title">Import &amp; Export</h1></div>
       <div class="transfer-grid">
         <section class="card transfer-card">
           <div class="transfer-card__body">
-            <h2 class="transfer-title">Export transactions</h2>
-            <p class="text-muted">Choose a date range, then download matching transactions as a CSV file.</p>
-            <div class="field transfer-range">
-              <span class="field__label">Date range</span>
-              <div data-export-range></div>
+            <h2 class="transfer-title">Import transactions</h2>
+            <div class="transfer-action-row">
+              <div class="field transfer-file-field">
+                <span class="field__label">CSV file</span>
+                <input class="transfer-file-input" id="import-file" type="file" accept=".csv,text/csv" data-import-file />
+                <label class="btn btn-ghost transfer-file-button" for="import-file">Choose CSV file</label>
+              </div>
+              <button class="btn btn-primary" type="button" data-import disabled>Import CSV</button>
             </div>
-            <button class="btn btn-primary" type="button" data-export>Export CSV</button>
-            <p class="transfer-help" data-export-status aria-live="polite"></p>
+            <p class="transfer-help" data-import-status aria-live="polite">No file selected.</p>
           </div>
         </section>
         <section class="card transfer-card">
           <div class="transfer-card__body">
-            <h2 class="transfer-title">Import transactions</h2>
-            <p class="text-muted">Import a FinApp transactions CSV. Existing transactions are kept; imported rows are added and account balances reconciled.</p>
-            <div class="field transfer-file-field">
-              <span class="field__label">CSV file</span>
-              <input class="transfer-file-input" id="import-file" type="file" accept=".csv,text/csv" data-import-file />
-              <label class="btn btn-ghost transfer-file-button" for="import-file">Choose CSV file</label>
+            <h2 class="transfer-title">Export transactions</h2>
+            <div class="transfer-action-row">
+              <div class="field transfer-range">
+                <span class="field__label">Date range</span>
+                <div data-export-range></div>
+              </div>
+              <button class="btn btn-primary" type="button" data-export>Export CSV</button>
             </div>
-            <button class="btn btn-primary" type="button" data-import disabled>Import CSV</button>
-            <p class="transfer-help" data-import-status aria-live="polite">No file selected.</p>
+            <p class="transfer-help" data-export-status aria-live="polite"></p>
           </div>
         </section>
       </div>
