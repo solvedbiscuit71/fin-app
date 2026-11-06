@@ -1,6 +1,7 @@
 'use strict';
 
 const txFilters = { search: '', type: 'all', from: '', to: '', category: '' };
+const FILTER_DEBOUNCE_MS = 300;
 
 const SEND_COLORS = ['#fe8019', '#d65d0e', '#fb4934', '#fabd2f', '#d3869b', '#b16286', '#e78a4e', '#cc241d', '#a89984', '#7c6f64'];
 const RECEIVE_COLORS = ['#b8bb26', '#8ec07c', '#83a598', '#458588', '#689d6a', '#98971a', '#a9b665', '#7daea3', '#d8a657', '#928374'];
@@ -58,7 +59,7 @@ function renderTransactions(view) {
       </div>
       <div class="filters">
         <div class="field filters__search">
-          <input class="input" data-f-search placeholder="Search" autocomplete="off" value="${escapeHtml(txFilters.search)}" />
+          <input class="input" data-f-search placeholder="Search by sender or recipient" autocomplete="off" value="${escapeHtml(txFilters.search)}" />
         </div>
         <div class="field"><div data-f-type></div></div>
         <div class="field filters__range"><div data-f-range></div></div>
@@ -82,6 +83,8 @@ function renderTransactions(view) {
 
   const searchInput = view.querySelector('[data-f-search]');
   const categoryInput = view.querySelector('[data-f-cat]');
+  let searchFilterTimeout;
+  let categoryFilterTimeout;
 
   const typeSegmented = createSegmented(
     [
@@ -109,18 +112,33 @@ function renderTransactions(view) {
   view.querySelector('[data-f-range]').appendChild(rangePicker);
 
   searchInput.addEventListener('input', () => {
-    txFilters.search = searchInput.value;
-    refresh();
+    clearTimeout(searchFilterTimeout);
+    searchFilterTimeout = setTimeout(() => {
+      txFilters.search = searchInput.value;
+      refresh();
+    }, FILTER_DEBOUNCE_MS);
   });
 
-  categoryInput.addEventListener('input', () => {
+  function applyCategoryFilter() {
+    clearTimeout(categoryFilterTimeout);
     txFilters.category = categoryInput.value;
     refresh();
+  }
+
+  categoryInput.addEventListener('input', () => {
+    clearTimeout(categoryFilterTimeout);
+    categoryFilterTimeout = setTimeout(applyCategoryFilter, FILTER_DEBOUNCE_MS);
+  });
+  categoryInput.addEventListener('change', () => {
+    applyCategoryFilter();
+    categoryInput.blur();
   });
 
   attachAutocomplete(categoryInput, allCategories);
 
   view.querySelector('[data-clear]').addEventListener('click', () => {
+    clearTimeout(searchFilterTimeout);
+    clearTimeout(categoryFilterTimeout);
     txFilters.search = '';
     txFilters.type = 'all';
     txFilters.from = '';
