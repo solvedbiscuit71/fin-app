@@ -26,9 +26,8 @@ function render() {
   routes[route](view);
 }
 
-loadStore();
-
 if (!location.hash) history.replaceState(null, '', '#/accounts');
 
 window.addEventListener('hashchange', render);
-render();
+
+loadStore().then(render);
