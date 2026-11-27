@@ -83,31 +83,26 @@ function openModal({ title, body = '', footer = '', size = '', onMount }) {
 function confirmDialog({ title, message, confirmLabel = 'Delete', danger = true }) {
   return new Promise((resolve) => {
     let settled = false;
+    let escapeListener = null;
     const finish = (value) => {
       if (settled) return;
       settled = true;
+      if (escapeListener) document.removeEventListener('keydown', escapeListener, true);
       resolve(value);
     };
-
     const modal = openModal({
       title,
       body: `<p class="confirm-text">${escapeHtml(message)}</p>`,
-      footer: `
-        <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
-        <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="button" data-confirm>${escapeHtml(confirmLabel)}</button>`,
+      footer: `<button class="btn btn-ghost" type="button" data-cancel>Cancel</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="button" data-confirm>${escapeHtml(confirmLabel)}</button>`,
       onMount(dialog, close) {
-        dialog.querySelector('[data-cancel]').addEventListener('click', () => {
-          finish(false);
-          close();
-        });
-        dialog.querySelector('[data-confirm]').addEventListener('click', () => {
-          finish(true);
-          close();
-        });
+        dialog.querySelector('[data-cancel]').addEventListener('click', () => { finish(false); close(); });
+        dialog.querySelector('[data-confirm]').addEventListener('click', () => { finish(true); close(); });
+        dialog.querySelector('[data-modal-close]').addEventListener('click', () => finish(false));
         dialog.querySelector('[data-confirm]').focus();
       },
     });
-
+    escapeListener = (event) => { if (event.key === 'Escape') finish(false); };
+    document.addEventListener('keydown', escapeListener, true);
     modal.element.closest('.modal-overlay').addEventListener('mousedown', (event) => {
       if (event.target.classList.contains('modal-overlay')) finish(false);
     });
@@ -525,4 +520,43 @@ function attachAutocomplete(input, getItems, { limit = 8 } = {}) {
 
 function emptyState(message, inline = false) {
   return `<div class="empty${inline ? ' empty--inline' : ''}">${escapeHtml(message)}</div>`;
+}
+
+let dismissContextMenu = null;
+
+function showContextMenu(event, items) {
+  event.preventDefault();
+  dismissContextMenu?.();
+  const menu = document.createElement('div');
+  menu.className = 'context-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Row actions');
+  menu.innerHTML = items.map((item, index) => `<button class="context-menu__item${item.danger ? ' context-menu__item--danger' : ''}" type="button" role="menuitem" data-context-item="${index}">${escapeHtml(item.label)}</button>`).join('');
+  document.body.appendChild(menu);
+
+  const target = event.target instanceof Element ? event.target : null;
+  const bounds = target?.getBoundingClientRect();
+  const keyboard = event.clientX === 0 && event.clientY === 0;
+  const x = keyboard && bounds ? bounds.left : event.clientX;
+  const y = keyboard && bounds ? bounds.bottom : event.clientY;
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8))}px`;
+
+  const close = () => {
+    document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('keydown', onKeydown, true);
+    menu.remove();
+    if (dismissContextMenu === close) dismissContextMenu = null;
+  };
+  const onPointerDown = (pointerEvent) => { if (!menu.contains(pointerEvent.target)) close(); };
+  const onKeydown = (keyEvent) => { if (keyEvent.key === 'Escape') { keyEvent.preventDefault(); close(); } };
+  dismissContextMenu = close;
+  document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('keydown', onKeydown, true);
+  menu.querySelectorAll('[data-context-item]').forEach((button) => button.addEventListener('click', () => {
+    const action = items[Number(button.dataset.contextItem)].action;
+    close();
+    action();
+  }));
+  menu.querySelector('.context-menu__item')?.focus();
 }

@@ -1,205 +1,96 @@
 'use strict';
 
 function renderAccounts(view) {
+  const active = [...store.accounts].filter((account) => !account.archived).sort((a, b) => compareNames(a.name, b.name));
+  const archived = [...store.accounts].filter((account) => account.archived).sort((a, b) => compareNames(a.name, b.name));
+  const total = active.reduce((sum, account) => sum + getAccountBalanceCents(account.id), 0);
   view.innerHTML = `
     <div class="page">
-      <div class="page-head">
-        <h1 class="page-title">Accounts</h1>
-        <div class="page-actions">
-          <button class="btn btn-ghost" type="button" data-reconcile>Reconcile</button>
-          <button class="btn btn-primary" type="button" data-new-account>Create account</button>
-        </div>
-      </div>
-      <div id="accounts-body"></div>
+      <header class="page-head"><div><h1 class="page-title">Accounts</h1></div><button class="btn btn-primary" type="button" data-new-account>New account</button></header>
+      <section class="summary-grid summary-grid--compact"><div class="summary"><span class="summary__label">Total balance</span><strong class="summary__value">${formatMoney(total / 100)}</strong></div><div class="summary"><span class="summary__label">Active accounts</span><strong class="summary__value">${active.length}</strong></div></section>
+      <section class="dashboard-section"><div class="section-head"><h2>Active</h2><span class="text-muted">${active.length}</span></div>${active.length ? accountRows(active) : emptyState('No accounts')}</section>
+      ${archived.length ? `<section class="dashboard-section"><div class="section-head"><h2>Archived</h2><span class="text-muted">${archived.length}</span></div>${accountRows(archived)}</section>` : ''}
     </div>`;
-
-  view.querySelector('[data-new-account]').addEventListener('click', () => openAccountModal(null, view));
-  view.querySelector('[data-reconcile]').addEventListener('click', () => openReconcileModal(view));
-
-  renderAccountList(view);
-}
-
-function renderAccountList(view) {
-  const body = view.querySelector('#accounts-body');
-
-  if (!store.accounts.length) {
-    body.innerHTML = emptyState('No accounts yet');
-    return;
-  }
-
-  const accounts = [...store.accounts].sort((a, b) => compareNames(a.name, b.name));
-
-  body.innerHTML = `
-    <div class="card">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Account No</th>
-            <th class="num">Balance</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${accounts
-            .map(
-              (account) => `
-            <tr tabindex="0" data-id="${escapeHtml(account.id)}">
-              <td class="account-name">${escapeHtml(account.name)}</td>
-              <td class="text-muted">${account.number ? escapeHtml(account.number) : '\u2014'}</td>
-              <td class="num nowrap">${formatMoney(account.balance)}</td>
-            </tr>`
-            )
-            .join('')}
-        </tbody>
-      </table>
-    </div>`;
-
-  body.querySelectorAll('tbody tr').forEach((row) => {
-    const open = () => openAccountModal(row.dataset.id, view);
-    row.addEventListener('click', open);
-    row.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        open();
-      }
+  view.querySelector('[data-new-account]').addEventListener('click', () => openAccountModal(null));
+  const handleAccountContext = (event) => {
+    const row = event.target.closest('.account-row[data-account-id]');
+    if (!row || !view.contains(row)) return;
+    const account = getAccount(row.dataset.accountId);
+    if (account) showContextMenu(event, accountContextItems(account));
+  };
+  view.querySelectorAll('.account-list').forEach((list) => {
+    list.addEventListener('contextmenu', handleAccountContext);
+    list.addEventListener('keydown', (event) => {
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) handleAccountContext(event);
     });
   });
 }
 
-function openAccountModal(id, view) {
-  const account = id ? getAccount(id) : null;
-  const isEdit = Boolean(account);
-
-  openModal({
-    title: isEdit ? 'Edit account' : 'Create account',
-    body: `
-      <form class="form" id="account-form" novalidate>
-        <div class="form-error" hidden></div>
-        <div class="field">
-          <label class="field__label" for="account-name">Name</label>
-          <input class="input" id="account-name" name="name" autocomplete="off" value="${escapeHtml(account?.name ?? '')}" />
-        </div>
-        <div class="field">
-          <label class="field__label" for="account-number">Account No</label>
-          <input class="input" id="account-number" name="number" autocomplete="off" value="${escapeHtml(account?.number ?? '')}" />
-        </div>
-        ${isEdit ? `<div class="text-muted">Balance ${formatMoney(account.balance)}</div>` : ''}
-      </form>`,
-    footer: `
-      ${isEdit ? '<button class="btn btn-danger btn--push" type="button" data-delete>Delete</button>' : ''}
-      <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
-      <button class="btn btn-primary" type="submit" form="account-form">${isEdit ? 'Save' : 'Create'}</button>`,
-    onMount(dialog, close) {
-      const form = dialog.querySelector('#account-form');
-      const errorBox = dialog.querySelector('.form-error');
-
-      function fail(message) {
-        errorBox.textContent = message;
-        errorBox.hidden = false;
-      }
-
-      form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const name = form.name.value.trim();
-        const number = form.number.value.trim();
-
-        if (!name) return fail('Name is required.');
-
-        const clash = findAccountByName(name);
-        if (clash && clash.id !== id) return fail('An account with this name already exists.');
-
-        if (isEdit) {
-          updateAccount(id, { name, number });
-          toast('Account updated');
-        } else {
-          createAccount({ name, number });
-          toast('Account created');
-        }
-
-        close();
-        renderAccountList(view);
-      });
-
-      dialog.querySelector('[data-cancel]').addEventListener('click', close);
-
-      dialog.querySelector('[data-delete]')?.addEventListener('click', async () => {
-        const used = accountTransactionCount(account.name);
-        const message = used
-          ? `${used} transaction${used === 1 ? '' : 's'} reference this account. They will be kept.`
-          : 'This account will be removed.';
-
-        if (!(await confirmDialog({ title: `Delete ${account.name}?`, message }))) return;
-
-        deleteAccount(id);
-        close();
-        renderAccountList(view);
-        toast('Account deleted');
-      });
-    },
-  });
+function accountRows(accounts) {
+  return `<div class="account-list">${accounts.map((account) => `
+    <a class="account-row" href="#/accounts/${encodeURIComponent(account.id)}" data-account-id="${escapeHtml(account.id)}">
+      <span class="account-row__main">
+        <span class="account-row__title">${escapeHtml(account.name)}</span>
+        <span class="account-row__meta">${escapeHtml(account.number || (account.archived ? 'Archived' : 'Account'))}</span>
+      </span>
+      <span class="account-row__balance">${formatMoney(accountBalance(account.id))}</span>
+    </a>`).join('')}</div>`;
 }
 
-function openReconcileModal(view) {
-  const results = store.accounts.map((account) => reconcileAccount(account.id)).filter(Boolean);
-  const mismatched = results.filter((result) => result.difference !== 0);
+function accountContextItems(account) {
+  return [
+    { label: 'Edit', action: () => openAccountModal(account.id) },
+    { label: account.archived ? 'Restore' : 'Archive', danger: !account.archived, action: () => updateAccountArchive(account.id) },
+  ];
+}
 
-  if (!mismatched.length) {
-    toast(results.length ? 'All accounts reconciled' : 'No accounts to reconcile');
-    return;
-  }
+async function updateAccountArchive(id, closeModal = () => {}) {
+  const account = getAccount(id);
+  if (!account) return;
+  const archived = !account.archived;
+  const confirmed = await confirmDialog({ title: `${archived ? 'Archive' : 'Restore'} ${account.name}?`, message: archived ? 'The account will remain available in its history.' : 'The account will appear in active accounts.', confirmLabel: archived ? 'Archive' : 'Restore', danger: archived });
+  if (!confirmed) return;
+  try {
+    await setAccountArchived(id, archived);
+    closeModal();
+    render();
+    toast(archived ? 'Account archived' : 'Account restored');
+  } catch (failure) { toast(failure.message || 'Could not update account.', 'error'); }
+}
 
-  const rows = (list) =>
-    list
-      .map(
-        (result) => `
-      <tr>
-        <td>${escapeHtml(result.account.name)}</td>
-        <td class="num">${formatMoney(result.actual)}</td>
-        <td class="num">${formatMoney(result.expected)}</td>
-        <td class="num ${result.difference > 0 ? 'text-green' : 'text-red'}">${formatMoney(result.difference)}</td>
-        <td class="num"><button class="btn btn-ghost" type="button" data-fix="${escapeHtml(result.account.id)}">Fix</button></td>
-      </tr>`
-      )
-      .join('');
-
+function openAccountModal(id) {
+  const account = id ? getAccount(id) : null;
+  if (id && !account) return;
+  const editing = Boolean(account);
   openModal({
-    title: 'Reconcile',
-    size: 'modal--lg',
-    body: `
-      <table class="table table--compact">
-        <thead>
-          <tr>
-            <th>Account</th>
-            <th class="num">Balance</th>
-            <th class="num">Expected</th>
-            <th class="num">Difference</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${rows(mismatched)}</tbody>
-      </table>`,
-    footer: `
-      <button class="btn btn-ghost btn--push" type="button" data-fix-all>Fix all</button>
-      <button class="btn btn-primary" type="button" data-done>Done</button>`,
+    title: editing ? 'Edit account' : 'New account',
+    body: `<form class="form" id="account-form" novalidate>
+      <div class="form-error" hidden></div>
+      <label class="field"><span class="field__label">Name</span><input class="input" name="name" autocomplete="off" required value="${escapeHtml(account?.name || '')}"></label>
+      <label class="field"><span class="field__label">Account number</span><input class="input" name="number" autocomplete="off" value="${escapeHtml(account?.number || '')}"></label>
+      ${editing ? `<div class="account-balance-line"><span>Balance</span><strong>${formatMoney(accountBalance(account.id))}</strong></div>` : '<label class="field"><span class="field__label">Opening balance</span><input class="input" name="openingBalance" type="number" step="0.01" value="0"></label>'}
+    </form>`,
+    footer: `${editing ? `<button class="btn btn-quiet btn--push" type="button" data-archive>${account.archived ? 'Restore' : 'Archive'}</button>` : ''}<button class="btn btn-quiet" type="button" data-cancel>Cancel</button><button class="btn btn-primary" type="submit" form="account-form">${editing ? 'Save' : 'Create account'}</button>`,
     onMount(dialog, close) {
-      function fix(ids) {
-        ids.forEach((accountId) => {
-          const result = reconcileAccount(accountId);
-          const account = getAccount(accountId);
-          if (result && account) account.balance = result.expected;
-        });
-        saveStore();
-        renderAccountList(view);
-        close();
-        toast('Balances updated');
-      }
-
-      dialog.querySelectorAll('[data-fix]').forEach((button) => {
-        button.addEventListener('click', () => fix([button.dataset.fix]));
+      const form = dialog.querySelector('#account-form');
+      const error = dialog.querySelector('.form-error');
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const name = form.elements.namedItem('name').value.trim();
+        const number = form.elements.namedItem('number').value.trim();
+        if (!name) { error.textContent = 'Name is required.'; error.hidden = false; return; }
+        const duplicate = findAccountByName(name);
+        if (duplicate && duplicate.id !== id) { error.textContent = 'An account with this name already exists.'; error.hidden = false; return; }
+        try {
+          if (editing) await updateAccount(id, { name, number });
+          else await createAccount({ name, number, openingBalance: form.elements.namedItem('openingBalance').value });
+          close();
+          render();
+          toast(editing ? 'Account updated' : 'Account created');
+        } catch (failure) { error.textContent = failure.message || 'Could not save account.'; error.hidden = false; }
       });
-
-      dialog.querySelector('[data-fix-all]').addEventListener('click', () => fix(mismatched.map((result) => result.account.id)));
-      dialog.querySelector('[data-done]').addEventListener('click', close);
+      dialog.querySelector('[data-cancel]').addEventListener('click', close);
+      dialog.querySelector('[data-archive]')?.addEventListener('click', () => updateAccountArchive(id, close));
     },
   });
 }
