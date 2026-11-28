@@ -4,9 +4,11 @@ FinApp is a private, browser-based account and transaction ledger. It runs direc
 
 ## Pages
 
-- **Dashboard:** combined balances, current-month income and spending, account balances, and recent transactions.
-- **Accounts:** active and archived accounts. Selecting one opens its balance summary and paginated transactions.
+- **Dashboard:** combined balances, current-month external income and spending with net flow, six-month cash-flow history, and top spending categories, alongside account balances and recent transactions.
+- **Accounts:** active and archived accounts. Selecting one opens its balance summary, six-month running balance and received/sent trends, current-month top spending categories and receivers, activity metrics, and paginated transactions.
 - **Account activity:** filter by sender, receiver, date, category, and transaction type. Export uses all matching rows, including those beyond the current page.
+
+Charts are rendered as local SVG; the app has no chart-library or internet dependency. Dashboard cash flow and spending categories exclude transfers between tracked accounts. Account received/sent trends represent account movements and include transfers. Top receivers ranks this month's outgoing amount by receiver name, combining case-insensitive name variants and including transfers to tracked accounts. Balance history shows monthly closing balances for the last six months; the current month is through today.
 
 Account history is attached to stable account IDs. Renaming an account does not detach its transactions. Accounts with history are archived rather than deleted.
 

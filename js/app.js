@@ -9,9 +9,25 @@ function currentRoute() {
 
 function renderDashboard(view) {
   const month = todayISO().slice(0, 7);
-  const transactions = store.transactions.filter((item) => item.date.startsWith(month));
-  const income = transactions.filter((item) => item.type === 'receive' && !item.fromAccountId && item.toAccountId).reduce((sum, item) => sum + item.amountCents, 0);
-  const spending = transactions.filter((item) => item.type === 'send').reduce((sum, item) => sum + item.amountCents, 0);
+  const monthTransactions = store.transactions.filter((item) => item.date.startsWith(month));
+  const isExternalIncome = (item) => item.type === 'receive' && !item.fromAccountId && item.toAccountId;
+  const isExternalSpending = (item) => item.type === 'send' && item.fromAccountId && !item.toAccountId;
+  const income = monthTransactions.filter(isExternalIncome).reduce((sum, item) => sum + item.amountCents, 0);
+  const spending = monthTransactions.filter(isExternalSpending).reduce((sum, item) => sum + item.amountCents, 0);
+  const netFlow = income - spending;
+  const monthlyFlow = lastSixMonths().map((period) => {
+    const transactions = store.transactions.filter((item) => item.date.startsWith(period.monthKey));
+    return {
+      label: period.label,
+      incomeCents: transactions.filter(isExternalIncome).reduce((sum, item) => sum + item.amountCents, 0),
+      spendingCents: transactions.filter(isExternalSpending).reduce((sum, item) => sum + item.amountCents, 0),
+    };
+  });
+  const categorySpending = new Map();
+  monthTransactions.filter(isExternalSpending).forEach((item) => {
+    const category = item.category || 'Uncategorized';
+    categorySpending.set(category, (categorySpending.get(category) || 0) + item.amountCents);
+  });
   const balance = store.accounts.filter((account) => !account.archived).reduce((sum, account) => sum + getAccountBalanceCents(account.id), 0);
   const accounts = [...store.accounts].filter((account) => !account.archived).sort((a, b) => compareNames(a.name, b.name));
   const recent = [...store.transactions].sort(sortByDateDesc).slice(0, 8);
@@ -19,10 +35,15 @@ function renderDashboard(view) {
   view.innerHTML = `
     <div class="page">
       <header class="page-head"><div><h1 class="page-title">Dashboard</h1></div><a class="btn btn-primary" href="#/accounts">View accounts</a></header>
-      <section class="summary-grid" aria-label="Financial summary">
+      <section class="summary-grid summary-grid--dashboard" aria-label="Financial summary">
         <div class="summary"><span class="summary__label">Total balance</span><strong class="summary__value">${formatMoney(balance / 100)}</strong></div>
         <div class="summary"><span class="summary__label">Income this month</span><strong class="summary__value text-green">${formatMoney(income / 100)}</strong></div>
         <div class="summary"><span class="summary__label">Spending this month</span><strong class="summary__value text-red">${formatMoney(spending / 100)}</strong></div>
+        <div class="summary"><span class="summary__label">Net flow this month</span><strong class="summary__value ${netFlow < 0 ? 'text-red' : 'text-green'}">${formatMoney(netFlow / 100)}</strong></div>
+      </section>
+      <section class="analytics-grid" aria-label="Cash flow analytics">
+        <article class="chart-panel"><div class="section-head"><h2>Monthly cash flow</h2><span class="text-muted">Last 6 months</span></div><div class="chart-legend"><span><i class="chart-legend__swatch chart-legend__swatch--income"></i>Income</span><span><i class="chart-legend__swatch chart-legend__swatch--spending"></i>Spending</span></div>${renderCashFlowChart(monthlyFlow)}</article>
+        <article class="chart-panel"><div class="section-head"><h2>Top spending categories</h2><span class="text-muted">This month</span></div>${renderRankedChart([...categorySpending].map(([label, amountCents]) => ({ label, amountCents })), 'Top spending categories this month', 'Top five categories for external outgoing transactions.')}</article>
       </section>
       <section class="dashboard-section">
         <div class="section-head"><h2>Accounts</h2><a class="text-link" href="#/accounts">All accounts <span aria-hidden="true">→</span></a></div>

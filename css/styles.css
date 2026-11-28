@@ -216,3 +216,35 @@ input[type="number"] { -moz-appearance: textfield; }
   .pagination { align-items: flex-start; flex-direction: column; }
   .pagination__controls { flex-wrap: wrap; }
 }
+.summary-grid--dashboard { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 34px 0 44px; }
+.chart-panel { min-width: 0; padding: 18px; border: 1px solid var(--bg1); background: var(--bg-hard); }
+.chart-panel .section-head { margin-bottom: 12px; }
+.chart-legend { display: flex; gap: 16px; margin: 0 0 8px; color: var(--fg-muted); font-size: 11px; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend__swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.chart-legend__swatch--income { background: var(--green); }
+.chart-legend__swatch--spending { background: var(--red); }
+.chart-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-svg--ranked { margin-top: 18px; }
+.chart-grid { stroke: var(--bg1); stroke-width: 1; }
+.chart-axis-label, .chart-row-label, .chart-value-label { fill: var(--fg-muted); font-family: inherit; font-size: 11px; }
+.chart-row-label { fill: var(--fg-dim); }
+.chart-value-label { font-variant-numeric: tabular-nums; }
+.chart-bar--income { fill: var(--green); }
+.chart-bar--spending { fill: var(--red); }
+.chart-line { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.chart-point { fill: var(--blue); stroke: var(--bg-hard); stroke-width: 2; }
+.activity-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: -10px 0 36px; border-top: 1px solid var(--bg2); border-bottom: 1px solid var(--bg2); }
+.activity-metric { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 92px; padding: 16px 20px 16px 0; }
+.activity-metric + .activity-metric { padding-left: 20px; border-left: 1px solid var(--bg1); }
+.activity-metric strong { font-size: 20px; font-weight: 550; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .summary-grid--dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-grid--dashboard .summary:nth-child(3) { padding-left: 0; border-left: 0; }
+  .summary-grid--dashboard .summary:nth-child(n + 3) { border-top: 1px solid var(--bg1); }
+  .analytics-grid { grid-template-columns: 1fr; }
+  .activity-metrics { grid-template-columns: 1fr; }
+  .activity-metric { min-height: 72px; padding: 12px 0; }
+  .activity-metric + .activity-metric { padding-left: 0; border-top: 1px solid var(--bg1); border-left: 0; }
+}

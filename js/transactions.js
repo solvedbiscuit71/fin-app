@@ -11,6 +11,57 @@ function renderAccountTransactions(view, accountId) {
   const monthRelated = related.filter((item) => item.date.startsWith(month));
   const received = monthRelated.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
   const sent = monthRelated.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
+  function drawAccountAnalytics(accountTransactions) {
+    const periods = lastSixMonths();
+    const monthlyActivity = periods.map((period) => {
+      const monthTransactions = accountTransactions.filter((item) => item.date.startsWith(period.monthKey));
+      return {
+        label: period.label,
+        incomeCents: monthTransactions.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0),
+        spendingCents: monthTransactions.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0),
+      };
+    });
+    const balancePeriods = periods.filter((period) => period.monthKey >= String(account.createdAt).slice(0, 7));
+    const firstBalanceDate = balancePeriods.length && String(account.createdAt).slice(0, 7) === balancePeriods[0].monthKey
+      ? String(account.createdAt).slice(0, 10)
+      : `${balancePeriods[0]?.monthKey || month}-01`;
+    const balancePoints = [{
+      label: 'Start',
+      balanceCents: account.openingBalanceCents + accountTransactions.filter((item) => item.date < firstBalanceDate).reduce((sum, item) => sum + (item.toAccountId === accountId ? item.amountCents : 0) - (item.fromAccountId === accountId ? item.amountCents : 0), 0),
+    }, ...balancePeriods.map((period) => ({
+      label: period.label,
+      balanceCents: account.openingBalanceCents + accountTransactions.filter((item) => item.date <= period.endDate).reduce((sum, item) => sum + (item.toAccountId === accountId ? item.amountCents : 0) - (item.fromAccountId === accountId ? item.amountCents : 0), 0),
+    }))];
+    const currentMonthTransactions = accountTransactions.filter((item) => item.date.startsWith(month));
+    const categories = new Map();
+    currentMonthTransactions.filter((item) => item.fromAccountId === accountId && !item.toAccountId).forEach((item) => {
+      const category = item.category || 'Uncategorized';
+      categories.set(category, (categories.get(category) || 0) + item.amountCents);
+    });
+    const receivers = new Map();
+    currentMonthTransactions.filter((item) => item.fromAccountId === accountId).forEach((item) => {
+      const label = endpointName(item, 'to') || 'Unknown receiver';
+      const key = normalizeName(label);
+      const existing = receivers.get(key);
+      if (existing) existing.amountCents += item.amountCents;
+      else receivers.set(key, { label, amountCents: item.amountCents });
+    });
+    const count = currentMonthTransactions.length;
+    const average = count ? Math.round(currentMonthTransactions.reduce((sum, item) => sum + item.amountCents, 0) / count) : 0;
+    const receivedAmount = currentMonthTransactions.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
+    const sentAmount = currentMonthTransactions.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
+    const net = receivedAmount - sentAmount;
+    view.querySelector('[data-account-balance-chart]').innerHTML = renderBalanceChart(balancePoints);
+    view.querySelector('[data-account-flow-chart]').innerHTML = renderCashFlowChart(monthlyActivity, 'Received', 'Sent');
+    view.querySelector('[data-account-category-chart]').innerHTML = renderRankedChart([...categories].map(([label, amountCents]) => ({ label, amountCents })), `Top spending categories for ${account.name} this month`, 'Top five categories for outgoing transactions to external recipients from this account.');
+    view.querySelector('[data-account-receiver-chart]').innerHTML = renderRankedChart([...receivers.values()], `Top receivers for ${account.name} this month`, 'Top five destinations for outgoing transactions from this account.', 'No receiver activity this month.');
+    view.querySelector('[data-activity-count]').textContent = String(count);
+    view.querySelector('[data-activity-average]').textContent = formatMoney(average / 100);
+    const netMetric = view.querySelector('[data-activity-net]');
+    netMetric.textContent = formatMoney(net / 100);
+    netMetric.classList.toggle('text-red', net < 0);
+    netMetric.classList.toggle('text-green', net >= 0);
+  }
   view.innerHTML = `
     <div class="page account-page">
       <header class="page-head account-page-head">
@@ -21,6 +72,17 @@ function renderAccountTransactions(view, accountId) {
         <div class="account-balance"><span class="summary__label">Current balance</span><strong data-account-balance>${formatMoney(accountBalance(accountId))}</strong></div>
         <div class="account-stat"><span class="summary__label">Received this month</span><strong data-account-received class="text-green">${formatMoney(received / 100)}</strong></div>
         <div class="account-stat"><span class="summary__label">Sent this month</span><strong data-account-sent class="text-red">${formatMoney(sent / 100)}</strong></div>
+      </section>
+      <section class="analytics-grid" aria-label="Account activity analytics">
+        <article class="chart-panel"><div class="section-head"><h2>Running balance</h2><span class="text-muted">Monthly closing · 6 months</span></div><div data-account-balance-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Received vs. sent</h2><span class="text-muted">Last 6 months</span></div><div class="chart-legend"><span><i class="chart-legend__swatch chart-legend__swatch--income"></i>Received</span><span><i class="chart-legend__swatch chart-legend__swatch--spending"></i>Sent</span></div><div data-account-flow-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Top spending categories</h2><span class="text-muted">This month</span></div><div data-account-category-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Top receivers</h2><span class="text-muted">This month</span></div><div data-account-receiver-chart></div></article>
+      </section>
+      <section class="activity-metrics" aria-label="This month's activity">
+        <div class="activity-metric"><span class="summary__label">Transactions this month</span><strong data-activity-count></strong></div>
+        <div class="activity-metric"><span class="summary__label">Average transaction</span><strong data-activity-average></strong></div>
+        <div class="activity-metric"><span class="summary__label">Net movement this month</span><strong data-activity-net></strong></div>
       </section>
       <section class="dashboard-section transaction-section">
         <div class="section-head"><h2>Transactions</h2><span class="text-muted" data-result-count></span></div>
@@ -35,6 +97,7 @@ function renderAccountTransactions(view, accountId) {
         <div id="transaction-results">${emptyState('Loading transactions')}</div>
       </section>
     </div>`;
+  drawAccountAnalytics(related);
 
   const filterForm = view.querySelector('#account-transactions-filters');
   const results = view.querySelector('#transaction-results');
@@ -96,6 +159,7 @@ function renderAccountTransactions(view, accountId) {
       view.querySelector('[data-account-balance]').textContent = formatMoney(accountBalance(accountId));
       view.querySelector('[data-account-received]').textContent = formatMoney(receivedNow / 100);
       view.querySelector('[data-account-sent]').textContent = formatMoney(sentNow / 100);
+      drawAccountAnalytics(transactions);
       drawResults();
     } catch (error) {
       results.innerHTML = emptyState('Could not load transactions');
