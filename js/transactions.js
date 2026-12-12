@@ -2,6 +2,39 @@
 
 const DEFAULT_PAGE_SIZE = 25;
 
+const TRANSACTION_CSV_HEADERS = ['date', 'type', 'from', 'to', 'category', 'amount', 'note'];
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/* Serialises the given transactions as CSV, oldest first, and downloads them. Returns the row count. */
+function exportTransactionsCsv(transactions, filenameBase) {
+  const rows = [...transactions].sort((a, b) => a.date.localeCompare(b.date) || String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+  const lines = [TRANSACTION_CSV_HEADERS.join(',')];
+  rows.forEach((transaction) => {
+    lines.push([
+      transaction.date,
+      transaction.type,
+      endpointName(transaction, 'from'),
+      endpointName(transaction, 'to'),
+      transaction.category,
+      (transaction.amountCents / 100).toFixed(2),
+      transaction.note,
+    ].map(csvCell).join(','));
+  });
+  const blob = new Blob(['\uFEFF', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const safeName = String(filenameBase || 'transactions').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+  link.href = url;
+  link.download = `${safeName || 'transactions'}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return rows.length;
+}
+
 function renderAccountTransactions(view, accountId) {
   const account = getAccount(accountId);
   if (!account) { view.innerHTML = `<div class="page">${emptyState('Account not found')}</div>`; return; }
@@ -172,7 +205,11 @@ function renderAccountTransactions(view, accountId) {
   filterForm.addEventListener('reset', () => setTimeout(() => { page = 1; drawResults(); }, 0));
   view.querySelector('[data-edit-account]').addEventListener('click', () => openAccountModal(accountId));
   view.querySelector('[data-add-transaction]').addEventListener('click', () => openTransactionModal(null, accountId, refresh));
-  view.querySelector('[data-export]').addEventListener('click', () => exportTransactionsCsv(getFiltered(), `account-${account.name}`));
+  view.querySelector('[data-export]').addEventListener('click', () => {
+    const exported = getFiltered();
+    exportTransactionsCsv(exported, `account-${account.name}`);
+    toast(`Exported ${exported.length} transaction${exported.length === 1 ? '' : 's'}`);
+  });
   refresh();
 }
 
