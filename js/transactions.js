@@ -54,14 +54,11 @@ function renderAccountTransactions(view, accountId) {
         spendingCents: monthTransactions.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0),
       };
     });
-    const balancePeriods = periods.filter((period) => period.monthKey >= String(account.createdAt).slice(0, 7));
-    const firstBalanceDate = balancePeriods.length && String(account.createdAt).slice(0, 7) === balancePeriods[0].monthKey
-      ? String(account.createdAt).slice(0, 10)
-      : `${balancePeriods[0]?.monthKey || month}-01`;
+    const firstBalanceDate = `${periods[0].monthKey}-01`;
     const balancePoints = [{
       label: 'Start',
       balanceCents: account.openingBalanceCents + accountTransactions.filter((item) => item.date < firstBalanceDate).reduce((sum, item) => sum + (item.toAccountId === accountId ? item.amountCents : 0) - (item.fromAccountId === accountId ? item.amountCents : 0), 0),
-    }, ...balancePeriods.map((period) => ({
+    }, ...periods.map((period) => ({
       label: period.label,
       balanceCents: account.openingBalanceCents + accountTransactions.filter((item) => item.date <= period.endDate).reduce((sum, item) => sum + (item.toAccountId === accountId ? item.amountCents : 0) - (item.fromAccountId === accountId ? item.amountCents : 0), 0),
     }))];

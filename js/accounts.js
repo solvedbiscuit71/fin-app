@@ -68,7 +68,8 @@ function openAccountModal(id) {
       <div class="form-error" hidden></div>
       <label class="field"><span class="field__label">Name</span><input class="input" name="name" autocomplete="off" required value="${escapeHtml(account?.name || '')}"></label>
       <label class="field"><span class="field__label">Account number</span><input class="input" name="number" autocomplete="off" value="${escapeHtml(account?.number || '')}"></label>
-      ${editing ? `<div class="account-balance-line"><span>Balance</span><strong>${formatMoney(accountBalance(account.id))}</strong></div>` : '<label class="field"><span class="field__label">Opening balance</span><input class="input" name="openingBalance" type="number" step="0.01" value="0"></label>'}
+      <label class="field"><span class="field__label">Opening balance</span><input class="input" name="openingBalance" type="number" step="0.01" value="${editing ? (account.openingBalanceCents / 100).toFixed(2) : '0'}"></label>
+      ${editing ? `<div class="account-balance-line"><span>Balance</span><strong>${formatMoney(accountBalance(account.id))}</strong></div>` : ''}
     </form>`,
     footer: `${editing ? `<button class="btn btn-quiet btn--push" type="button" data-archive>${account.archived ? 'Restore' : 'Archive'}</button>` : ''}<button class="btn btn-quiet" type="button" data-cancel>Cancel</button><button class="btn btn-primary" type="submit" form="account-form">${editing ? 'Save' : 'Create account'}</button>`,
     onMount(dialog, close) {
@@ -78,12 +79,13 @@ function openAccountModal(id) {
         event.preventDefault();
         const name = form.elements.namedItem('name').value.trim();
         const number = form.elements.namedItem('number').value.trim();
+        const openingBalance = form.elements.namedItem('openingBalance').value;
         if (!name) { error.textContent = 'Name is required.'; error.hidden = false; return; }
         const duplicate = findAccountByName(name);
         if (duplicate && duplicate.id !== id) { error.textContent = 'An account with this name already exists.'; error.hidden = false; return; }
         try {
-          if (editing) await updateAccount(id, { name, number });
-          else await createAccount({ name, number, openingBalance: form.elements.namedItem('openingBalance').value });
+          if (editing) await updateAccount(id, { name, number, openingBalance });
+          else await createAccount({ name, number, openingBalance });
           close();
           render();
           toast(editing ? 'Account updated' : 'Account created');
