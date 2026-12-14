@@ -35,17 +35,66 @@ function exportTransactionsCsv(transactions, filenameBase) {
   return rows.length;
 }
 
+function accountMonthActivity(transactions, accountId, monthKey) {
+  const monthTransactions = transactions.filter((item) => item.date.startsWith(monthKey));
+  const receivedCents = monthTransactions.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
+  const sentCents = monthTransactions.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
+  const count = monthTransactions.length;
+  const averageCents = count ? Math.round(monthTransactions.reduce((sum, item) => sum + item.amountCents, 0) / count) : 0;
+  const categories = new Map();
+  monthTransactions.filter((item) => item.fromAccountId === accountId && !item.toAccountId).forEach((item) => {
+    const category = item.category || 'Uncategorized';
+    categories.set(category, (categories.get(category) || 0) + item.amountCents);
+  });
+  const receivers = new Map();
+  monthTransactions.filter((item) => item.fromAccountId === accountId).forEach((item) => {
+    const label = endpointName(item, 'to') || 'Unknown receiver';
+    const key = normalizeName(label);
+    const existing = receivers.get(key);
+    if (existing) existing.amountCents += item.amountCents;
+    else receivers.set(key, { label, amountCents: item.amountCents });
+  });
+  return {
+    receivedCents,
+    sentCents,
+    netCents: receivedCents - sentCents,
+    count,
+    averageCents,
+    categories: [...categories].map(([label, amountCents]) => ({ label, amountCents })),
+    receivers: [...receivers.values()],
+  };
+}
+
+/* Month-scoped table filters: `month` is the hard scope, dates narrow within it. */
+function filterAccountTransactions(transactions, { month, search = '', fromDate = '', toDate = '', category = '', type = 'all' } = {}) {
+  const needle = normalizeName(search);
+  return transactions.filter((transaction) => {
+    const from = normalizeName(endpointName(transaction, 'from'));
+    const to = normalizeName(endpointName(transaction, 'to'));
+    return (!month || transaction.date.startsWith(month)) &&
+      (!needle || from.includes(needle) || to.includes(needle)) &&
+      (!fromDate || transaction.date >= fromDate) &&
+      (!toDate || transaction.date <= toDate) &&
+      (!category || transaction.category === category) &&
+      (type === 'all' || transaction.type === type);
+  }).sort(sortByDateDesc);
+}
+
 function renderAccountTransactions(view, accountId) {
   const account = getAccount(accountId);
   if (!account) { view.innerHTML = `<div class="page">${emptyState('Account not found')}</div>`; return; }
 
-  const month = todayISO().slice(0, 7);
+  let activeMonth = currentMonthKey();
+  const initialRange = monthRange(activeMonth);
+  const initialMonth = monthShortTitle(activeMonth);
   const related = store.transactions.filter((item) => item.fromAccountId === accountId || item.toAccountId === accountId);
-  const monthRelated = related.filter((item) => item.date.startsWith(month));
-  const received = monthRelated.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
-  const sent = monthRelated.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
+  const initialActivity = accountMonthActivity(related, accountId, activeMonth);
+  let transactions = related;
   function drawAccountAnalytics(accountTransactions) {
-    const periods = lastSixMonths();
+    const monthName = monthTitle(activeMonth);
+    const monthShort = monthShortTitle(activeMonth);
+    const activity = accountMonthActivity(accountTransactions, accountId, activeMonth);
+    const periods = lastSixMonths(activeMonth);
     const monthlyActivity = periods.map((period) => {
       const monthTransactions = accountTransactions.filter((item) => item.date.startsWith(period.monthKey));
       return {
@@ -62,64 +111,61 @@ function renderAccountTransactions(view, accountId) {
       label: period.label,
       balanceCents: account.openingBalanceCents + accountTransactions.filter((item) => item.date <= period.endDate).reduce((sum, item) => sum + (item.toAccountId === accountId ? item.amountCents : 0) - (item.fromAccountId === accountId ? item.amountCents : 0), 0),
     }))];
-    const currentMonthTransactions = accountTransactions.filter((item) => item.date.startsWith(month));
-    const categories = new Map();
-    currentMonthTransactions.filter((item) => item.fromAccountId === accountId && !item.toAccountId).forEach((item) => {
-      const category = item.category || 'Uncategorized';
-      categories.set(category, (categories.get(category) || 0) + item.amountCents);
-    });
-    const receivers = new Map();
-    currentMonthTransactions.filter((item) => item.fromAccountId === accountId).forEach((item) => {
-      const label = endpointName(item, 'to') || 'Unknown receiver';
-      const key = normalizeName(label);
-      const existing = receivers.get(key);
-      if (existing) existing.amountCents += item.amountCents;
-      else receivers.set(key, { label, amountCents: item.amountCents });
-    });
-    const count = currentMonthTransactions.length;
-    const average = count ? Math.round(currentMonthTransactions.reduce((sum, item) => sum + item.amountCents, 0) / count) : 0;
-    const receivedAmount = currentMonthTransactions.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
-    const sentAmount = currentMonthTransactions.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
-    const net = receivedAmount - sentAmount;
     view.querySelector('[data-account-balance-chart]').innerHTML = renderBalanceChart(balancePoints);
     view.querySelector('[data-account-flow-chart]').innerHTML = renderCashFlowChart(monthlyActivity, 'Received', 'Sent');
-    view.querySelector('[data-account-category-chart]').innerHTML = renderRankedChart([...categories].map(([label, amountCents]) => ({ label, amountCents })), `Top spending categories for ${account.name} this month`, 'Top five categories for outgoing transactions to external recipients from this account.');
-    view.querySelector('[data-account-receiver-chart]').innerHTML = renderRankedChart([...receivers.values()], `Top receivers for ${account.name} this month`, 'Top five destinations for outgoing transactions from this account.', 'No receiver activity this month.');
-    view.querySelector('[data-activity-count]').textContent = String(count);
-    view.querySelector('[data-activity-average]').textContent = formatMoney(average / 100);
+    view.querySelector('[data-account-category-chart]').innerHTML = renderRankedChart(activity.categories, `Top spending categories for ${account.name} in ${monthName}`, 'Top five categories for outgoing transactions to external recipients from this account.', `No categorized spending in ${monthShort}`);
+    view.querySelector('[data-account-receiver-chart]').innerHTML = renderRankedChart(activity.receivers, `Top receivers for ${account.name} in ${monthName}`, 'Top five destinations for outgoing transactions from this account.', `No receiver activity in ${monthShort}`);
+    view.querySelector('[data-account-received-label]').textContent = `Received in ${monthShort}`;
+    view.querySelector('[data-account-sent-label]').textContent = `Sent in ${monthShort}`;
+    view.querySelector('[data-account-received]').textContent = formatMoney(activity.receivedCents / 100);
+    view.querySelector('[data-account-sent]').textContent = formatMoney(activity.sentCents / 100);
+    view.querySelector('[data-balance-window]').textContent = `Monthly closing · 6 months to ${monthShort}`;
+    view.querySelector('[data-flow-window]').textContent = `6 months to ${monthShort}`;
+    view.querySelectorAll('[data-month-short]').forEach((node) => { node.textContent = monthShort; });
+    view.querySelector('[data-activity-section]').setAttribute('aria-label', `${monthName} activity`);
+    view.querySelector('[data-activity-count]').textContent = String(activity.count);
+    view.querySelector('[data-activity-average]').textContent = formatMoney(activity.averageCents / 100);
     const netMetric = view.querySelector('[data-activity-net]');
-    netMetric.textContent = formatMoney(net / 100);
-    netMetric.classList.toggle('text-red', net < 0);
-    netMetric.classList.toggle('text-green', net >= 0);
+    netMetric.textContent = formatMoney(activity.netCents / 100);
+    netMetric.classList.toggle('text-red', activity.netCents < 0);
+    netMetric.classList.toggle('text-green', activity.netCents >= 0);
   }
   view.innerHTML = `
     <div class="page account-page">
       <header class="page-head account-page-head">
         <div><a class="back-link" href="#/accounts"><span aria-hidden="true">←</span><span>Accounts</span></a><h1 class="page-title">${escapeHtml(account.name)}</h1><p class="account-subtitle">${escapeHtml(account.number || (account.archived ? 'Archived' : ''))}</p></div>
-        <div class="page-actions"><button class="btn btn-quiet" type="button" data-edit-account>Edit</button><button class="btn btn-quiet" type="button" data-export>Export CSV</button><button class="btn btn-primary" type="button" data-add-transaction ${account.archived ? 'disabled' : ''}>New transaction</button></div>
       </header>
+      <div class="page-toolbar">
+        <div class="month-switcher" role="group" aria-label="Selected month">
+          <button class="month-switcher__btn" type="button" data-month-prev aria-label="Previous month">‹</button>
+          <span class="month-switcher__label" data-month-label aria-live="polite">${monthTitle(activeMonth)}</span>
+          <button class="month-switcher__btn" type="button" data-month-next aria-label="Next month" ${activeMonth === currentMonthKey() ? 'disabled' : ''}>›</button>
+        </div>
+        <div class="page-actions"><button class="btn btn-quiet" type="button" data-edit-account>Edit</button><button class="btn btn-quiet" type="button" data-export>Export CSV</button><button class="btn btn-primary" type="button" data-add-transaction ${account.archived ? 'disabled' : ''}>New transaction</button></div>
+      </div>
       <section class="account-overview">
         <div class="account-balance"><span class="summary__label">Current balance</span><strong data-account-balance>${formatMoney(accountBalance(accountId))}</strong></div>
-        <div class="account-stat"><span class="summary__label">Received this month</span><strong data-account-received class="text-green">${formatMoney(received / 100)}</strong></div>
-        <div class="account-stat"><span class="summary__label">Sent this month</span><strong data-account-sent class="text-red">${formatMoney(sent / 100)}</strong></div>
+        <div class="account-stat"><span class="summary__label" data-account-received-label>Received in ${initialMonth}</span><strong data-account-received class="text-green">${formatMoney(initialActivity.receivedCents / 100)}</strong></div>
+        <div class="account-stat"><span class="summary__label" data-account-sent-label>Sent in ${initialMonth}</span><strong data-account-sent class="text-red">${formatMoney(initialActivity.sentCents / 100)}</strong></div>
       </section>
       <section class="analytics-grid" aria-label="Account activity analytics">
-        <article class="chart-panel"><div class="section-head"><h2>Running balance</h2><span class="text-muted">Monthly closing · 6 months</span></div><div data-account-balance-chart></div></article>
-        <article class="chart-panel"><div class="section-head"><h2>Received vs. sent</h2><span class="text-muted">Last 6 months</span></div><div class="chart-legend"><span><i class="chart-legend__swatch chart-legend__swatch--income"></i>Received</span><span><i class="chart-legend__swatch chart-legend__swatch--spending"></i>Sent</span></div><div data-account-flow-chart></div></article>
-        <article class="chart-panel"><div class="section-head"><h2>Top spending categories</h2><span class="text-muted">This month</span></div><div data-account-category-chart></div></article>
-        <article class="chart-panel"><div class="section-head"><h2>Top receivers</h2><span class="text-muted">This month</span></div><div data-account-receiver-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Running balance</h2><span class="text-muted" data-balance-window>Monthly closing · 6 months to ${initialMonth}</span></div><div data-account-balance-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Received vs. sent</h2><span class="text-muted" data-flow-window>6 months to ${initialMonth}</span></div><div class="chart-legend"><span><i class="chart-legend__swatch chart-legend__swatch--income"></i>Received</span><span><i class="chart-legend__swatch chart-legend__swatch--spending"></i>Sent</span></div><div data-account-flow-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Top spending categories</h2><span class="text-muted" data-month-short>${initialMonth}</span></div><div data-account-category-chart></div></article>
+        <article class="chart-panel"><div class="section-head"><h2>Top receivers</h2><span class="text-muted" data-month-short>${initialMonth}</span></div><div data-account-receiver-chart></div></article>
       </section>
-      <section class="activity-metrics" aria-label="This month's activity">
-        <div class="activity-metric"><span class="summary__label">Transactions this month</span><strong data-activity-count></strong></div>
+      <div class="section-head activity-head"><h2>Activity</h2><span class="text-muted" data-month-short>${initialMonth}</span></div>
+      <section class="activity-metrics" data-activity-section aria-label="${monthTitle(activeMonth)} activity">
+        <div class="activity-metric"><span class="summary__label">Transactions</span><strong data-activity-count></strong></div>
         <div class="activity-metric"><span class="summary__label">Average transaction</span><strong data-activity-average></strong></div>
-        <div class="activity-metric"><span class="summary__label">Net movement this month</span><strong data-activity-net></strong></div>
+        <div class="activity-metric"><span class="summary__label">Net movement</span><strong data-activity-net></strong></div>
       </section>
       <section class="dashboard-section transaction-section">
-        <div class="section-head"><h2>Transactions</h2><span class="text-muted" data-result-count></span></div>
+        <div class="section-head"><h2>Transactions</h2><span class="text-muted"><span data-month-short>${initialMonth}</span> · <span data-result-count></span></span></div>
         <form class="filters" id="account-transactions-filters" role="search">
           <label class="field filters__field"><span class="field__label">Sender or receiver</span><input class="input" name="search" placeholder="Search sender or receiver"></label>
-          <label class="field filters__field"><span class="field__label">From</span><input class="input" name="fromDate" type="date"></label>
-          <label class="field filters__field"><span class="field__label">To</span><input class="input" name="toDate" type="date"></label>
+          <label class="field filters__field"><span class="field__label">From</span><input class="input" name="fromDate" type="date" value="${initialRange.start}" min="${initialRange.start}" max="${initialRange.end}"></label>
+          <label class="field filters__field"><span class="field__label">To</span><input class="input" name="toDate" type="date" value="${initialRange.end}" min="${initialRange.start}" max="${initialRange.end}"></label>
           <label class="field filters__field"><span class="field__label">Category</span><select class="input" name="category"><option value="">All categories</option>${allCategories().map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join('')}</select></label>
           <label class="field filters__field"><span class="field__label">Type</span><select class="input" name="type"><option value="all">All types</option><option value="send">Sent</option><option value="receive">Received</option></select></label>
           <button class="btn btn-quiet filters__clear" type="reset">Clear</button>
@@ -131,7 +177,6 @@ function renderAccountTransactions(view, accountId) {
 
   const filterForm = view.querySelector('#account-transactions-filters');
   const results = view.querySelector('#transaction-results');
-  let transactions = [];
   const showTransactionContext = (event) => {
     const row = event.target.closest('tr[data-transaction-id]');
     if (!row || !results.contains(row)) return;
@@ -150,18 +195,14 @@ function renderAccountTransactions(view, accountId) {
 
   const getFiltered = () => {
     const form = filterForm.elements;
-    const search = normalizeName(form.namedItem('search').value);
-    const fromDate = form.namedItem('fromDate').value;
-    const toDate = form.namedItem('toDate').value;
-    const category = form.namedItem('category').value;
-    const type = form.namedItem('type').value;
-    return transactions.filter((transaction) => {
-      const from = normalizeName(endpointName(transaction, 'from'));
-      const to = normalizeName(endpointName(transaction, 'to'));
-      return (!search || from.includes(search) || to.includes(search)) &&
-        (!fromDate || transaction.date >= fromDate) && (!toDate || transaction.date <= toDate) &&
-        (!category || transaction.category === category) && (type === 'all' || transaction.type === type);
-    }).sort(sortByDateDesc);
+    return filterAccountTransactions(transactions, {
+      month: activeMonth,
+      search: form.namedItem('search').value,
+      fromDate: form.namedItem('fromDate').value,
+      toDate: form.namedItem('toDate').value,
+      category: form.namedItem('category').value,
+      type: form.namedItem('type').value,
+    });
   };
 
   function drawResults() {
@@ -182,13 +223,7 @@ function renderAccountTransactions(view, accountId) {
   async function refresh() {
     try {
       transactions = await getTransactionsForAccount(accountId);
-      const currentMonth = todayISO().slice(0, 7);
-      const monthTransactions = transactions.filter((item) => item.date.startsWith(currentMonth));
-      const receivedNow = monthTransactions.filter((item) => item.toAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
-      const sentNow = monthTransactions.filter((item) => item.fromAccountId === accountId).reduce((sum, item) => sum + item.amountCents, 0);
       view.querySelector('[data-account-balance]').textContent = formatMoney(accountBalance(accountId));
-      view.querySelector('[data-account-received]').textContent = formatMoney(receivedNow / 100);
-      view.querySelector('[data-account-sent]').textContent = formatMoney(sentNow / 100);
       drawAccountAnalytics(transactions);
       drawResults();
     } catch (error) {
@@ -197,9 +232,33 @@ function renderAccountTransactions(view, accountId) {
     }
   }
 
+  function applyMonthBounds() {
+    const range = monthRange(activeMonth);
+    ['fromDate', 'toDate'].forEach((name) => {
+      const input = filterForm.elements.namedItem(name);
+      input.min = range.start;
+      input.max = range.end;
+    });
+    filterForm.elements.namedItem('fromDate').value = range.start;
+    filterForm.elements.namedItem('toDate').value = range.end;
+  }
+
+  function setMonth(monthKey) {
+    if (monthKey === activeMonth || monthKey > currentMonthKey()) return;
+    activeMonth = monthKey;
+    view.querySelector('[data-month-label]').textContent = monthTitle(activeMonth);
+    view.querySelector('[data-month-next]').disabled = activeMonth >= currentMonthKey();
+    applyMonthBounds();
+    page = 1;
+    drawAccountAnalytics(transactions);
+    drawResults();
+  }
+
+  view.querySelector('[data-month-prev]').addEventListener('click', () => setMonth(shiftMonthKey(activeMonth, -1)));
+  view.querySelector('[data-month-next]').addEventListener('click', () => setMonth(shiftMonthKey(activeMonth, 1)));
   filterForm.addEventListener('input', () => { page = 1; drawResults(); });
   filterForm.addEventListener('change', () => { page = 1; drawResults(); });
-  filterForm.addEventListener('reset', () => setTimeout(() => { page = 1; drawResults(); }, 0));
+  filterForm.addEventListener('reset', () => setTimeout(() => { applyMonthBounds(); page = 1; drawResults(); }, 0));
   view.querySelector('[data-edit-account]').addEventListener('click', () => openAccountModal(accountId));
   view.querySelector('[data-add-transaction]').addEventListener('click', () => openTransactionModal(null, accountId, refresh));
   view.querySelector('[data-export]').addEventListener('click', () => {

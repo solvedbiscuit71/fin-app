@@ -5,7 +5,7 @@ FinApp is a private account and transaction ledger. A local Rust (Axum) server s
 ## Pages
 
 - **Dashboard:** combined balances, current-month external income and spending with net flow, six-month cash-flow history, and top spending categories, alongside account balances and recent transactions.
-- **Accounts:** active and archived accounts. Selecting one opens its balance summary, six-month running balance and received/sent trends, current-month top spending categories and receivers, activity metrics, and paginated transactions.
+- **Accounts:** active and archived accounts. Selecting one opens its balance summary and a month switcher. The selected month (current month by default) drives the received/sent totals, top spending categories and receivers, activity metrics, transactions, and the six-month chart window ending at that month.
 - **Account activity:** filter by sender, receiver, date, category, and transaction type. Export uses all matching rows, including those beyond the current page.
 
 Charts are rendered as local SVG; the app has no chart-library or internet dependency. Dashboard cash flow and spending categories exclude transfers between tracked accounts. Account received/sent trends represent account movements and include transfers. Top receivers ranks this month's outgoing amount by receiver name, combining case-insensitive name variants and including transfers to tracked accounts. Balance history shows monthly closing balances for the last six months; the current month is through today.
@@ -23,6 +23,13 @@ Open `http://127.0.0.1:13014/`. The server applies the schema at startup and bin
 Data lives in `data/finapp.db`; set `FINAPP_DB` to use another path. The SQLite file is the backup unit: back it up to keep the ledger, or remove it for a fresh empty database. Account balances are derived from each account's opening balance plus its transaction ledger. Money is stored in integer minor units and displayed in INR.
 
 The app has no browser storage; every read and write goes through the server on the same origin.
+
+## Tests
+
+```bash
+cargo test
+node --test tests/js/*.test.mjs
+```
 
 ## CSV export
 

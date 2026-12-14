@@ -63,6 +63,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .back-link { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 16px; font-size: 12px; }
 .back-link:hover, .text-link:hover { color: var(--orange); }
 .account-subtitle { min-height: 18px; margin: 7px 0 0; color: var(--fg-muted); font-size: 12px; }
+.account-page-head { margin-bottom: 20px; }
+.account-subtitle:empty { display: none; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--fg); font-weight: 550; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .14s ease, color .14s ease, border-color .14s ease; }
 .btn-primary { background: var(--orange); color: var(--bg-hard); }
@@ -107,6 +109,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .account-balance-line { display: flex; justify-content: space-between; padding-top: 6px; color: var(--fg-muted); }
 .account-balance-line strong { color: var(--fg); font-weight: 550; }
 
+.page-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.month-switcher { display: inline-flex; align-items: center; padding: 3px; border: 1px solid var(--bg2); border-radius: 6px; background: var(--bg-hard); }
+.month-switcher__btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--fg-dim); font-size: 18px; line-height: 1; cursor: pointer; }
+.month-switcher__btn:hover:not(:disabled) { background: var(--bg1); color: var(--fg); }
+.month-switcher__btn:disabled { opacity: .35; cursor: not-allowed; }
+.month-switcher__label { min-width: 118px; padding: 0 6px; color: var(--fg); font-size: 13px; font-weight: 550; text-align: center; white-space: nowrap; }
 .account-overview { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 0; margin-bottom: 42px; padding: 22px 0; border-top: 1px solid var(--bg2); border-bottom: 1px solid var(--bg2); }
 .account-balance, .account-stat { display: flex; flex-direction: column; justify-content: center; gap: 7px; min-height: 60px; }
 .account-stat { padding-left: 26px; border-left: 1px solid var(--bg1); }
@@ -195,7 +203,8 @@ input[type="number"] { -moz-appearance: textfield; }
   .main { padding: 28px 18px 48px; }
   .page-head { align-items: flex-start; flex-direction: column; gap: 16px; }
   .account-page-head { flex-direction: row; flex-wrap: wrap; }
-  .account-page-head .page-actions { flex-wrap: wrap; }
+  .page-toolbar { flex-wrap: wrap; row-gap: 10px; }
+  .page-actions { flex-wrap: wrap; margin-left: auto; }
   .summary-grid { grid-template-columns: 1fr; }
   .summary { min-height: 86px; padding: 14px 0; }
   .summary + .summary { padding-left: 0; border-top: 1px solid var(--bg1); border-left: 0; }
@@ -235,7 +244,8 @@ input[type="number"] { -moz-appearance: textfield; }
 .chart-bar--spending { fill: var(--red); }
 .chart-line { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .chart-point { fill: var(--blue); stroke: var(--bg-hard); stroke-width: 2; }
-.activity-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: -10px 0 36px; border-top: 1px solid var(--bg2); border-bottom: 1px solid var(--bg2); }
+.activity-head { margin: 0 0 12px; }
+.activity-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 36px; border-top: 1px solid var(--bg2); border-bottom: 1px solid var(--bg2); }
 .activity-metric { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 92px; padding: 16px 20px 16px 0; }
 .activity-metric + .activity-metric { padding-left: 20px; border-left: 1px solid var(--bg1); }
 .activity-metric strong { font-size: 20px; font-weight: 550; font-variant-numeric: tabular-nums; }

@@ -4,6 +4,7 @@
 const CURRENCY = { locale: 'en-IN', code: 'INR' };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const moneyFormatter = new Intl.NumberFormat(CURRENCY.locale, {
   style: 'currency',
@@ -48,6 +49,47 @@ function todayISO() {
 function monthStartISO() {
   const now = new Date();
   return toISODate(new Date(now.getFullYear(), now.getMonth(), 1));
+}
+
+/* Month keys are 'YYYY-MM' strings. */
+function currentMonthKey() {
+  return todayISO().slice(0, 7);
+}
+
+function parseMonthKey(monthKey) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(monthKey ?? ''));
+  if (!match) return null;
+  const month = Number(match[2]) - 1;
+  if (month < 0 || month > 11) return null;
+  return { year: Number(match[1]), month };
+}
+
+function monthKeyOf(year, month) {
+  const date = new Date(year, month, 1);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
+}
+
+function shiftMonthKey(monthKey, delta) {
+  const parsed = parseMonthKey(monthKey) || parseMonthKey(currentMonthKey());
+  return monthKeyOf(parsed.year, parsed.month + delta);
+}
+
+function monthRange(monthKey) {
+  const parsed = parseMonthKey(monthKey) || parseMonthKey(currentMonthKey());
+  return {
+    start: toISODate(new Date(parsed.year, parsed.month, 1)),
+    end: toISODate(new Date(parsed.year, parsed.month + 1, 0)),
+  };
+}
+
+function monthTitle(monthKey) {
+  const parsed = parseMonthKey(monthKey) || parseMonthKey(currentMonthKey());
+  return `${MONTHS_LONG[parsed.month]} ${parsed.year}`;
+}
+
+function monthShortTitle(monthKey) {
+  const parsed = parseMonthKey(monthKey) || parseMonthKey(currentMonthKey());
+  return `${MONTHS[parsed.month]} ${parsed.year}`;
 }
 
 function fromISODate(iso) {

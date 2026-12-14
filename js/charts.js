@@ -4,12 +4,14 @@ function chartTitle(title, description) {
   return `<title>${escapeHtml(title)}</title><desc>${escapeHtml(description)}</desc>`;
 }
 
-function lastSixMonths() {
+function lastSixMonths(anchorMonthKey = currentMonthKey()) {
+  const anchor = parseMonthKey(anchorMonthKey) || parseMonthKey(currentMonthKey());
   const today = fromISODate(todayISO());
+  const currentKey = currentMonthKey();
   return Array.from({ length: 6 }, (_, index) => {
-    const date = new Date(today.getFullYear(), today.getMonth() - 5 + index, 1);
-    const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-    const end = index === 5 ? today : new Date(date.getFullYear(), date.getMonth() + 1, 0);
+    const date = new Date(anchor.year, anchor.month - 5 + index, 1);
+    const monthKey = monthKeyOf(date.getFullYear(), date.getMonth());
+    const end = monthKey === currentKey ? today : new Date(date.getFullYear(), date.getMonth() + 1, 0);
     return { monthKey, label: MONTHS[date.getMonth()], endDate: toISODate(end) };
   });
 }
