@@ -226,3 +226,8 @@ async function getTransactionsForAccount(accountId) {
 function allCategories() {
   return [...new Set(store.transactions.map((transaction) => transaction.category).filter(Boolean))].sort(compareNames);
 }
+
+/* Distinct external counterparties already used for one side (`from` = sender, `to` = receiver). */
+function allCounterparties(side) {
+  return [...new Set(store.transactions.map((transaction) => transaction[side]).filter(Boolean))].sort(compareNames);
+}
